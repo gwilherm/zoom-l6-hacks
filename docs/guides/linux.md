@@ -16,14 +16,14 @@ Ubuntu; the build was exercised on Ubuntu 26.04 x86_64.
 | --- | --- |
 | QEMU build and PulseAudio output | `clang build-essential pkg-config ninja-build python3 libglib2.0-dev libpixman-1-dev libfdt-dev libpulse-dev` |
 | ALSA MIDI bridge (needed to compile `l6max-host`) | `libasound2-dev` |
-| Native UI build (GPUI Wayland backend: fonts, keyboard) | `libfontconfig-dev libxkbcommon-dev` |
-| Native UI at run time (GPUI loads these dynamically) | `libwayland-client0 libxkbcommon0 libfontconfig1 libvulkan1`, plus a Vulkan driver such as `mesa-vulkan-drivers` |
+| Native UI build (GPUI Wayland and X11 backends: fonts, keyboard) | `libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev` |
+| Native UI at run time (GPUI loads the Wayland libraries dynamically; the X11 backend links its libraries) | `libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libxcb1 libxcb-xkb1 libfontconfig1 libvulkan1`, plus a Vulkan driver such as `mesa-vulkan-drivers` |
 | MIDI inspection | `alsa-utils` (`aconnect`, `amidi`) |
 
 ```sh
 sudo apt install clang build-essential pkg-config ninja-build python3 \
   libglib2.0-dev libpixman-1-dev libfdt-dev libasound2-dev libpulse-dev \
-  libfontconfig-dev libxkbcommon-dev alsa-utils
+  libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev alsa-utils
 ```
 
 `qemu-build` compiles QEMU with `clang` on Linux, as on macOS; set `CC` and
@@ -130,8 +130,9 @@ Without `--appimagetool` it only assembles `emulator/dist/L6max-Emulator.AppDir`
 The AppImage bundles the GUI, the custom QEMU and the few libraries a typical
 system may lack (GLib, PCRE2, libfdt, libatomic on Ubuntu). It leaves the C
 library, graphics (Vulkan, GL, DRM), display-server and ALSA libraries to the
-host, so it needs a Wayland desktop session (the X11 backend is not enabled), a Vulkan driver, PulseAudio client libraries, and a C library
-at least as new as the build image's. Firmware is never bundled; select your
+host, so it needs a Wayland or X11 desktop session, a Vulkan driver, PulseAudio
+client libraries, and a C library at least as new as the build image's.
+Firmware is never bundled; select your
 package at first launch. User data lives in `$XDG_DATA_HOME/l6max-emulator`
 (default `~/.local/share/l6max-emulator`). Every bundled library is traced to a
 Debian package and listed in `usr/share/l6max-emulator/native-dependencies.json`;
@@ -139,12 +140,14 @@ packaging fails for a library of unknown origin.
 
 ## Native UI
 
-`cargo run -p l6max-gui` needs a Wayland session (`WAYLAND_DISPLAY`, or
-`$XDG_RUNTIME_DIR/wayland-0`) and exits with a message when there is none; the
-X11 backend is not enabled. GPUI also requires the compositor to advertise a
+`cargo run -p l6max-gui` uses GPUI's Wayland backend when a Wayland session is
+available (`WAYLAND_DISPLAY`, or `$XDG_RUNTIME_DIR/wayland-0`), and otherwise
+its X11 backend when `DISPLAY` is set. It exits with a message when neither is
+available. Under Wayland, GPUI also requires the compositor to advertise a
 `wl_seat`, so Weston's headless backend (no input devices) crashes it, while sway
 with `WLR_BACKENDS=headless` works for automated checks. The build needs
-`libfontconfig-dev` and `libxkbcommon-dev`, as GPUI does everywhere.
+`libfontconfig-dev`, `libxkbcommon-dev`, `libxkbcommon-x11-dev` and
+`libxcb1-dev`, as GPUI does everywhere.
 
 ## Linux coverage
 
@@ -169,7 +172,9 @@ Verified on Ubuntu 26.04 x86_64 unless otherwise noted:
 
 - The native UI opens under a headless sway (wlroots) compositor with software
   Vulkan, and shows the firmware screen on a real Wayland desktop.
+- GPUI's X11 backend connects under Xvfb; a full native UI session on an X11
+  desktop has not been exercised.
 
-Coverage from these runs is limited to the tested distributions and Wayland
-compositors. The AppImage checks verify packaging and QEMU startup. End-to-end
+Coverage from these runs is limited to the tested distributions and display
+servers. The AppImage checks verify packaging and QEMU startup. End-to-end
 native input, scaling, and firmware picker checks on Linux remain unverified.

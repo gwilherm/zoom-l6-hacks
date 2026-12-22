@@ -23,8 +23,8 @@ This guide runs stock firmware in the native emulator. See the
   `libasound2-dev` for the ALSA MIDI bridge.
 
 macOS and Linux can build the QEMU board, host, tools, and patches. Linux also
-runs the native UI under Wayland. See the [Linux guide](guides/linux.md) for
-prerequisites and the verified scope. The QEMU builder adds `/opt/homebrew`
+runs the native UI under Wayland or X11. See the [Linux guide](guides/linux.md)
+for prerequisites and the verified scope. The QEMU builder adds `/opt/homebrew`
 include/library paths on macOS only.
 
 The first Cargo build needs network access for the locked dependencies,

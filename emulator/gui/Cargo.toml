@@ -32,8 +32,10 @@ gpui-component = "0.10.0"
 smallvec = "1.15"
 
 # GPUI selects Linux window-system backends by feature; none is on by default.
+# Both are enabled so the app runs on Wayland or X11, preferring Wayland when
+# the environment offers both.
 [target.'cfg(target_os = "linux")'.dependencies]
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit", "wayland"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit", "wayland", "x11"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 raw-window-handle = "0.6"

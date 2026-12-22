@@ -1580,20 +1580,40 @@ fn configure_window(window: &mut Window, device_width: f32, device_height: f32) 
     window.resize(size(px(device_width), px(device_height)));
 }
 
-/// Linux builds use GPUI's Wayland backend only. Without a session the window
-/// system connection never completes, so fail early with the reason.
+/// Whether the environment names a display server GPUI can connect to.
 #[cfg(target_os = "linux")]
-fn require_wayland_session() -> Result<(), String> {
-    let socket = std::env::var_os("WAYLAND_DISPLAY").map(std::path::PathBuf::from);
-    let default = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(|runtime| std::path::PathBuf::from(runtime).join("wayland-0"));
-    match (socket, default) {
-        (Some(_), _) => Ok(()),
-        (None, Some(path)) if path.exists() => Ok(()),
-        _ => Err("no Wayland session found: WAYLAND_DISPLAY is not set and \
-$XDG_RUNTIME_DIR/wayland-0 does not exist. Run this from a Wayland desktop session; \
-X11-only sessions are not supported by this build."
-            .into()),
+fn display_session_available(
+    wayland_display: Option<std::ffi::OsString>,
+    xdg_runtime_dir: Option<std::ffi::OsString>,
+    x11_display: Option<std::ffi::OsString>,
+) -> bool {
+    let wayland = match (
+        wayland_display.map(std::path::PathBuf::from),
+        xdg_runtime_dir.map(|runtime| std::path::PathBuf::from(runtime).join("wayland-0")),
+    ) {
+        (Some(_), _) => true,
+        (None, Some(path)) => path.exists(),
+        _ => false,
+    };
+    let x11 = x11_display.is_some_and(|display| !display.is_empty());
+    wayland || x11
+}
+
+/// Linux builds use GPUI's Wayland or X11 backend. Without a display server the
+/// window system connection never completes, so fail early with the reason.
+#[cfg(target_os = "linux")]
+fn require_display_session() -> Result<(), String> {
+    if display_session_available(
+        std::env::var_os("WAYLAND_DISPLAY"),
+        std::env::var_os("XDG_RUNTIME_DIR"),
+        std::env::var_os("DISPLAY"),
+    ) {
+        Ok(())
+    } else {
+        Err("no display server found: WAYLAND_DISPLAY is not set, \
+$XDG_RUNTIME_DIR/wayland-0 does not exist, and DISPLAY is not set. Run this from a \
+Wayland or X11 desktop session."
+            .into())
     }
 }
 
@@ -1649,7 +1669,7 @@ fn main() {
         return;
     }
     #[cfg(target_os = "linux")]
-    if let Err(error) = require_wayland_session() {
+    if let Err(error) = require_display_session() {
         tracing::error!(%error, "l6max-gui");
         std::process::exit(1);
     }
@@ -2246,6 +2266,27 @@ mod firmware_dialog_tests {
         ));
         assert!(!should_show_firmware_dialog(
             true, false, true, false, true, false
+        ));
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod display_session_tests {
+    use super::display_session_available;
+    use std::ffi::OsString;
+
+    #[test]
+    fn accepts_wayland_or_x11_and_rejects_neither() {
+        let wayland = Some(OsString::from("wayland-1"));
+        let x11 = Some(OsString::from(":0"));
+        assert!(display_session_available(wayland.clone(), None, None));
+        assert!(display_session_available(None, None, x11.clone()));
+        assert!(display_session_available(wayland, None, x11));
+        assert!(!display_session_available(None, None, None));
+        assert!(!display_session_available(
+            None,
+            None,
+            Some(OsString::new())
         ));
     }
 }
